@@ -1121,6 +1121,38 @@ def _price_history(
     )
 
 
+def pair_rate_history(
+    token_a: str,
+    token_b: str,
+    since_ts: int,
+    until_ts: int,
+    dbfile: str,
+    use_api: bool = False,
+) -> pd.DataFrame:
+    """Price of ``token_a`` expressed in ``token_b`` over a time window.
+
+    Returns:
+        DataFrame indexed by naive local time with a single ``Rate`` column,
+        empty when a price history is missing.
+    """
+    empty = pd.DataFrame(columns=["Rate"])
+    series_a = _price_history(token_a, since_ts, until_ts, dbfile, use_api)
+    series_b = _price_history(token_b, since_ts, until_ts, dbfile, use_api)
+    if series_a is None or series_b is None:
+        return empty
+
+    stamps = np.union1d(series_a.index.to_numpy(), series_b.index.to_numpy())
+    stamps = stamps[(stamps >= since_ts) & (stamps <= until_ts)]
+    if len(stamps) == 0:
+        return empty
+    price_a = np.interp(stamps, series_a.index.to_numpy(), series_a.to_numpy())
+    price_b = np.interp(stamps, series_b.index.to_numpy(), series_b.to_numpy())
+    valid = price_b != 0
+    dates = pd.to_datetime(stamps[valid], unit="s", utc=True)
+    dates = dates.tz_convert(tzlocal.get_localzone()).tz_localize(None)
+    return pd.DataFrame({"Rate": price_a[valid] / price_b[valid]}, index=dates)
+
+
 def swap_perf_history(
     token_from: str,
     token_to: str,
