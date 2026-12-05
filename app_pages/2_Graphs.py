@@ -19,6 +19,7 @@ from modules.tools import (
     is_privacy_mode,
     mask_amount,
     mask_dataframe,
+    pair_rate_history,
 )
 from modules.utils import to_timestamp_a as toTimestamp_A
 from modules.utils import to_timestamp_b as toTimestamp_B
@@ -705,6 +706,81 @@ def build_tabs(section: str = "Assets Balances", use_api: bool = False):
                 )
 
 
+def pair_comparator_ui(use_api: bool):
+    """Custom pair comparator: price of token A expressed in token B."""
+    dbfile = st.session_state.settings["dbfile"]
+    marketdb = Market(dbfile, st.session_state.settings["coinmarketcap_token"])
+    options = set(marketdb.get_tokens()) | {"EUR", "USD"}
+    if use_api:
+        api_url = st.session_state.settings["marketraccoon_url"]
+        api_key = st.session_state.settings.get("marketraccoon_token")
+        cache_file = os.path.join(
+            st.session_state.settings["data_path"], "api_cache.json"
+        )
+        coins_df = fetch_api_coins(api_url, api_key, cache_file)
+        if coins_df is not None and not coins_df.empty:
+            options |= set(coins_df["symbol"].unique())
+    options = sorted(options)
+
+    st.divider()
+    st.subheader("Pair comparator")
+    if st.session_state.get("pair_token_a") not in options:
+        st.session_state.pair_token_a = "BTC" if "BTC" in options else options[0]
+    if st.session_state.get("pair_token_b") not in options:
+        st.session_state.pair_token_b = "ETH" if "ETH" in options else options[0]
+
+    def swap_pair():
+        st.session_state.pair_token_a, st.session_state.pair_token_b = (
+            st.session_state.pair_token_b,
+            st.session_state.pair_token_a,
+        )
+
+    col_a, col_swap, col_b = st.columns(
+        [12, 1, 12], gap="xsmall", vertical_alignment="bottom"
+    )
+    token_a = col_a.selectbox("Token A", options, key="pair_token_a")
+    col_swap.button(
+        "⇄",
+        key="pair_swap",
+        on_click=swap_pair,
+        help="Swap Token A and Token B",
+        width="stretch",
+    )
+    token_b = col_b.selectbox("Token B", options, key="pair_token_b")
+    if token_a == token_b:
+        st.info("Select two different tokens")
+        return
+    if st.session_state.startdate >= st.session_state.enddate:
+        st.error("The end date must be after the start date")
+        return
+
+    since_ts = max(
+        toTimestamp_A(st.session_state.startdate, pd.to_datetime("00:00:00").time()), 0
+    )
+    until_ts = toTimestamp_A(
+        st.session_state.enddate, pd.to_datetime("23:59:59").time()
+    )
+    df = pair_rate_history(token_a, token_b, since_ts, until_ts, dbfile, use_api)
+    if df.empty:
+        st.info("No data available for this pair")
+        return
+
+    first, last = df["Rate"].iloc[0], df["Rate"].iloc[-1]
+    mcol1, mcol2, mcol3 = st.columns(3)
+    mcol1.metric(f"{token_a}/{token_b}", f"{last:.6g}")
+    mcol2.metric(
+        "Performance",
+        f"{round((last - first) / first * 100, 2)} %" if first else "∞ %",
+    )
+    mcol3.metric("Range", f"{df['Rate'].min():.6g} – {df['Rate'].max():.6g}")
+    plot_modern_graph(
+        df,
+        title=f"{token_a} / {token_b}",
+        y_label=f"{token_b} per {token_a}",
+        optimize_y_range=True,
+    )
+
+
 def build_price_tab(
     df: pd.DataFrame, chart_title: str | None = None, chart_y_label: str | None = None
 ):
@@ -846,6 +922,7 @@ elif add_selectbox == "Market":
     logger.debug("Market")
     st.title("Market")
     build_tabs("Market", use_api=use_api_sidebar)
+    pair_comparator_ui(use_api_sidebar)
 
 elif add_selectbox == "Currency":
     # Determine currency direction from toggle
