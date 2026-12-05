@@ -900,7 +900,7 @@ def swap_delete(df_swaps_active: pd.DataFrame):
 
 
 def swap_push() -> None:
-    """Manually push all swaps to the tradbot service and report the result."""
+    """Manually sync the active swaps to Tradbot and report the result."""
     logger.debug("Push swaps")
     if not swap_push_enabled():
         st.toast(
@@ -1916,7 +1916,7 @@ with swap_tab:
             on_click=swap_push,
             width="stretch",
             icon=":material/cloud_upload:",
-            help="Send all swaps to the tradbot service",
+            help="Sync only non-archived swaps to Tradbot",
             key="swap_push",
         )
 

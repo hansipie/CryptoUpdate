@@ -216,3 +216,4 @@ class Swaps:
                 "UPDATE Swaps SET tag = ? WHERE id = ?", (tag or None, entry_id)
             )
         logger.debug("Tag updated for entry with id %s", entry_id)
+        push_swaps(self.db_path)

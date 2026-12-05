@@ -1,4 +1,4 @@
-"""Push the swaps to the tradbot service (best effort, never blocks a write).
+"""Push active swaps to the tradbot service (best effort, never blocks a write).
 
 Configuration (env vars override settings.json):
     TRADBOT_URL / settings["Tradbot"]["url"]      e.g. https://tradbot.example.com
@@ -56,8 +56,9 @@ def _read_swaps(db_path: str) -> list[dict]:
         rows = conn.execute(
             "SELECT id, timestamp, token_from, amount_from, wallet_from,"
             " token_to, amount_to, wallet_to FROM Swaps"
-            " WHERE token_from IS NOT NULL AND token_to IS NOT NULL"
+            " WHERE tag IS NULL AND token_from IS NOT NULL AND token_to IS NOT NULL"
             " AND amount_from > 0 AND amount_to > 0"
+            " ORDER BY id"
         ).fetchall()
     keys = (
         "id",
@@ -73,7 +74,7 @@ def _read_swaps(db_path: str) -> list[dict]:
 
 
 def push_swaps_now(db_path: str) -> bool:
-    """Send every swap to the bot. Return True on success; never raises."""
+    """Replace the bot's snapshot with the active swaps, even when empty."""
     url, token = _load_config()
     if not (url and token):
         return False
