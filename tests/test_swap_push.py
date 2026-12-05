@@ -37,14 +37,14 @@ def test_archive_and_unarchive_sync_only_active_swaps(tmp_path, monkeypatch):
     snapshots = []
 
     def capture(db_path):
-        snapshots.append([row["id"] for row in swap_push._read_swaps(db_path)])
+        snapshots.append([row["id"] for row in swap_push._read_swaps(db_path)])  # pylint: disable=protected-access
 
     monkeypatch.setattr("modules.database.swaps.push_swaps", capture)
     swaps = Swaps(db)
     swaps.insert(1, "ETH", 1, "A", "BTC", 0.1, "A")
     swap_id = swaps.get()[0][0]
     swaps.update_tag(swap_id, "archived")
-    assert swap_push._read_swaps(db) == []
+    assert swap_push._read_swaps(db) == []  # pylint: disable=protected-access
     assert swaps.get_by_tag("archived")[0][0] == swap_id
     swaps.update_tag(swap_id, "")
     assert snapshots == [[swap_id], [], [swap_id]]
